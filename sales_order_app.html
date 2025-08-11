@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sales Order App — Revisi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF for PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    /* small custom tweaks */
+    .hidden-section { display: none; }
+    .active-section { display: block; }
+    .card { @apply bg-white shadow rounded-lg p-4; }
+  </style>
+</head>
+<body class="bg-gray-100 font-sans leading-relaxed text-gray-800">
+  <!-- Container -->
+  <div id="app" class="min-h-screen flex items-center justify-center p-6">
+    <div class="w-full max-w-5xl">
+      <!-- Main Card -->
+      <div class="bg-white rounded-xl shadow-lg overflow-hidden grid grid-cols-1 md:grid-cols-3">
+        <!-- Left: Branding / Login -->
+        <div class="md:col-span-1 bg-gradient-to-b from-blue-600 to-blue-500 text-white p-6">
+          <div class="flex flex-col items-start space-y-4">
+            <h1 class="text-2xl font-bold">Sales Order App</h1>
+            <p class="opacity-90">Sistem sederhana untuk membuat, mengelola, dan mengeluarkan invoice.</p>
+            <div id="login-panel" class="w-full mt-4">
+              <div class="mb-2">
+                <label class="text-sm">Mode</label>
+                <div class="mt-1 flex space-x-2">
+                  <button id="tab-user" class="px-3 py-1 rounded bg-white/20 text-white text-sm">User</button>
+                  <button id="tab-admin" class="px-3 py-1 rounded bg-white/10 text-white text-sm">Admin</button>
+                </div>
+              </div>
+              <div class="mt-3 bg-white/10 rounded p-3">
+                <label class="block text-xs opacity-90">Email</label>
+                <input id="login-email" class="w-full mt-1 p-2 rounded bg-white/20 text-white placeholder-white/60" placeholder="email@example.com" />
+                <label class="block text-xs opacity-90 mt-3">Password</label>
+                <input id="login-password" type="password" class="w-full mt-1 p-2 rounded bg-white/20 text-white placeholder-white/60" placeholder="password" />
+                <button id="btn-login" class="mt-4 w-full bg-white text-blue-600 font-semibold py-2 rounded shadow">Masuk</button>
+                <p class="text-xs mt-2 opacity-90">Akun demo: <span class="font-medium">user@example.com / user123</span> &amp; <span class="font-medium">admin@example.com / admin123</span></p>
+              </div>
+            </div>
+            <div class="mt-auto w-full text-xs opacity-90">
+              <p>Responsive • LocalStorage • PDF Export</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Dashboards -->
+        <div class="md:col-span-2 p-6 space-y-4">
+          <!-- Top nav (will show after login) -->
+          <div id="topbar" class="hidden-section flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+              <h2 id="role-badge" class="px-2 py-1 rounded text-sm font-medium"></h2>
+              <h1 class="text-xl font-semibold">Dashboard</h1>
+            </div>
+            <div class="flex items-center space-x-3">
+              <span id="user-welcome" class="text-sm opacity-90"></span>
+              <button id="btn-logout" class="px-3 py-1 bg-red-500 text-white rounded">Logout</button>
+            </div>
+          </div>
+
+          <!-- Content sections -->
+          <div id="content-area">
+            <!-- User Dashboard -->
+            <div id="user-dashboard" class="hidden-section space-y-4">
+              <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <button onclick="showUserSection('new-order')" class="px-3 py-2 bg-blue-600 text-white rounded shadow">Order Baru</button>
+                  <button onclick="showUserSection('order-history')" class="px-3 py-2 bg-gray-200 rounded">Riwayat Order</button>
+                </div>
+                <div class="text-sm text-gray-600">Gunakan form di bawah untuk membuat pesanan.</div>
+              </div>
+
+              <!-- New Order -->
+              <div id="new-order" class="card">
+                <h3 class="font-semibold mb-3">Pesanan Baru</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label class="text-sm">Nama Customer/Outlet</label>
+                    <input id="customer-name" class="w-full mt-1 p-2 border rounded" placeholder="Nama customer" />
+                  </div>
+                  <div>
+                    <label class="text-sm">Nomor Telepon</label>
+                    <input id="customer-phone" class="w-full mt-1 p-2 border rounded" placeholder="08xxxxxxxx" />
+                  </div>
+                  <div class="md:col-span-2">
+                    <label class="text-sm">Alamat</label>
+                    <input id="customer-address" class="w-full mt-1 p-2 border rounded" placeholder="Alamat lengkap" />
+                  </div>
+                  <div>
+                    <label class="text-sm">Pilih Produk</label>
+                    <select id="product-select" class="w-full mt-1 p-2 border rounded"></select>
+                  </div>
+                  <div>
+                    <label class="text-sm">Jumlah</label>
+                    <input id="product-qty" type="number" min="1" value="1" class="w-full mt-1 p-2 border rounded" />
+                  </div>
+                  <div>
+                    <label class="text-sm">Diskon (Rp / item)</label>
+                    <input id="product-discount" type="number" min="0" value="0" class="w-full mt-1 p-2 border rounded" />
+                  </div>
+                </div>
+
+                <div class="mt-4">
+                  <button onclick="addToCart()" class="px-4 py-2 bg-blue-600 text-white rounded">Tambah ke Keranjang</button>
+                  <button onclick="clearCart()" class="px-4 py-2 ml-2 bg-gray-200 rounded">Bersihkan Keranjang</button>
+                </div>
+
+                <div id="cart-section" class="mt-4">
+                  <h4 class="font-semibold">Keranjang</h4>
+                  <div id="cart-items" class="mt-2 space-y-2"></div>
+                  <div id="totals" class="mt-3 text-right font-bold"></div>
+                </div>
+
+                <div class="mt-4 flex gap-2">
+                  <button onclick="placeOrder()" class="px-4 py-2 bg-green-600 text-white rounded">Buat Pesanan</button>
+                  <button onclick="generateInvoiceFromCart()" class="px-4 py-2 bg-purple-600 text-white rounded">Buat & Lihat Invoice</button>
+                </div>
+              </div>
+
+              <!-- Order History -->
+              <div id="order-history" class="card hidden-section">
+                <h3 class="font-semibold mb-3">Riwayat Pesanan</h3>
+                <div id="order-history-list" class="space-y-3"></div>
+              </div>
+            </div>
+
+            <!-- Admin Dashboard -->
+            <div id="admin-dashboard" class="hidden-section space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <button onclick="showAdminSection('pending-orders')" class="px-3 py-2 bg-green-600 text-white rounded">Pending Orders</button>
+                  <button onclick="showAdminSection('product-management')" class="px-3 py-2 bg-gray-200 rounded">Product Management</button>
+                  <button onclick="showAdminSection('invoice-admin')" class="px-3 py-2 bg-purple-600 text-white rounded">Invoice</button>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button onclick="resetData()" class="px-3 py-1 bg-red-500 text-white rounded text-sm">Reset Data</button>
+                </div>
+              </div>
+
+              <!-- Pending Orders -->
+              <div id="pending-orders" class="card">
+                <h3 class="font-semibold mb-3">Pending Orders</h3>
+                <div id="pending-orders-list" class="space-y-3"></div>
+              </div>
+
+              <!-- Product Management -->
+              <div id="product-management" class="card hidden-section">
+                <h3 class="font-semibold mb-3">Kelola Produk</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <input id="new-product-name" class="p-2 border rounded" placeholder="Nama produk" />
+                  <input id="new-product-price" type="number" class="p-2 border rounded" placeholder="Harga (Rp)" />
+                  <input id="new-product-discount" type="number" min="0" max="100" class="p-2 border rounded" placeholder="Diskon (%)" value="0" />
+                </div>
+                <div class="mt-3 flex gap-2">
+                  <button onclick="addProduct()" class="px-4 py-2 bg-green-600 text-white rounded">Tambah Produk</button>
+                </div>
+                <div id="product-list" class="mt-3 space-y-2"></div>
+              </div>
+
+              <!-- Admin Invoice -->
+              <div id="invoice-admin" class="card hidden-section">
+                <h3 class="font-semibold mb-3">Invoice Generator (Admin)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <input id="invoice-order-id" placeholder="Masukkan order id" class="p-2 border rounded" />
+                  <div class="md:col-span-2 flex gap-2">
+                    <button onclick="generateInvoiceById()" class="px-4 py-2 bg-purple-600 text-white rounded">Generate</button>
+                    <button onclick="printInvoice()" class="px-4 py-2 bg-blue-600 text-white rounded">Print</button>
+                    <button onclick="downloadInvoicePDF()" class="px-4 py-2 bg-indigo-600 text-white rounded">Download PDF</button>
+                  </div>
+                </div>
+                <div id="invoice-output" class="mt-3 bg-gray-50 border rounded p-3 hidden-section">
+                  <div id="invoice-content"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Invoice Modal / Preview -->
+            <div id="invoice-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-6">
+              <div class="bg-white rounded-lg shadow-lg w-full max-w-3xl overflow-auto p-6">
+                <div class="flex justify-between items-start mb-4">
+                  <h3 class="text-lg font-semibold">Invoice Preview</h3>
+                  <div class="flex gap-2">
+                    <button onclick="downloadInvoicePDF()" class="px-3 py-1 bg-indigo-600 text-white rounded">Download PDF</button>
+                    <button onclick="closeInvoiceModal()" class="px-3 py-1 bg-gray-200 rounded">Tutup</button>
+                  </div>
+                </div>
+                <div id="invoice-preview-content" class="prose"></div>
+              </div>
+            </div>
+
+          </div>
+        </div> <!-- end right -->
+      </div> <!-- end main card -->
+    </div>
+  </div>
+
+  <script>
+    // ---------- Initialization & Default Data ----------
+    const DEFAULT_USERS = [
+      { role: 'user', email: 'user@example.com', password: 'user123', name: 'Demo User' },
+      { role: 'admin', email: 'admin@example.com', password: 'admin123', name: 'Admin' }
+    ];
+
+    function ensureDefaults() {
+      if (!localStorage.getItem('accounts')) {
+        localStorage.setItem('accounts', JSON.stringify(DEFAULT_USERS));
+      }
+      if (!localStorage.getItem('products')) {
+        localStorage.setItem('products', JSON.stringify([
+          { id: 1, name: 'Produk A', price: 100000, discountPercent: 0 },
+          { id: 2, name: 'Produk B', price: 150000, discountPercent: 0 },
+          { id: 3, name: 'Produk C', price: 200000, discountPercent: 0 }
+        ]));
+      }
+      if (!localStorage.getItem('orders')) {
+        localStorage.setItem('orders', JSON.stringify([]));
+      }
+    }
+
+    ensureDefaults();
+
+    // ---------- UI Helpers ----------
+    const el = id => document.getElementById(id);
+    const qsa = sel => document.querySelectorAll(sel);
+    let currentRole = null;
+    let currentUser = null;
+    let currentCart = [];
+
+    function formatRp(num){
+      if (!num && num !== 0) return '';
+      return 'Rp ' + Number(num).toLocaleString('id-ID');
+    }
+
+    // ---------- Login Flow ----------
+    // Tabs
+    document.getElementById('tab-user').addEventListener('click', () => {
+      document.getElementById('tab-user').classList.add('bg-white/20'); 
+      document.getElementById('tab-admin').classList.remove('bg-white/20');
+      document.getElementById('login-email').placeholder = 'user@example.com';
+      el('login-password').placeholder = 'user123';
+    });
+    document.getElementById('tab-admin').addEventListener('click', () => {
+      document.getElementById('tab-admin').classList.add('bg-white/20'); 
+      document.getElementById('tab-user').classList.remove('bg-white/20');
+      el('login-email').placeholder = 'admin@example.com';
+      el('login-password').placeholder = 'admin123';
+    });
+
+    document.getElementById('btn-login').addEventListener('click', () => {
+      const email = el('login-email').value.trim();
+      const password = el('login-password').value.trim();
+      const accounts = JSON.parse(localStorage.getItem('accounts'));
+      if (!email || !password) { alert('Email & password harus diisi'); return; }
+      const matched = accounts.find(a => a.email.toLowerCase() === email.toLowerCase() && a.password === password);
+      if (!matched) { alert('Email atau password salah'); return; }
+      currentRole = matched.role;
+      currentUser = matched;
+      onLogin();
+    });
+
+    function onLogin(){
+      // hide login panel
+      document.getElementById('login-panel').classList.add('hidden');
+      document.getElementById('topbar').classList.remove('hidden-section');
+      el('role-badge').textContent = currentRole.toUpperCase();
+      el('role-badge').className = 'px-2 py-1 rounded text-sm font-medium ' + (currentRole === 'admin' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800');
+      el('user-welcome').textContent = currentUser.name + ' • ' + currentUser.email;
+      document.getElementById('tab-user').disabled = true;
+      document.getElementById('tab-admin').disabled = true;
+
+      if (currentRole === 'admin') {
+        showSection('admin-dashboard');
+        loadAdminData();
+      } else {
+        showSection('user-dashboard');
+        loadUserData();
+      }
+    }
+
+    document.getElementById('btn-logout').addEventListener('click', () => {
+      location.reload();
+    });
+
+    // ---------- Section Control ----------
+    function showSection(sectionId){
+      // hide all dashboards
+      ['user-dashboard','admin-dashboard'].forEach(id => el(id).classList.add('hidden-section'));
+      el(sectionId).classList.remove('hidden-section');
+      // show topbar
+      document.getElementById('topbar').classList.remove('hidden-section');
+      // adjust visible sub-sections
+      if (sectionId === 'user-dashboard') {
+        showUserSection('new-order');
+      } else if (sectionId === 'admin-dashboard') {
+        showAdminSection('pending-orders');
+      }
+    }
+
+    // ---------- Product utilities ----------
+    function updateProductSelect(){
+      const products = JSON.parse(localStorage.getItem('products'));
+      const sel = el('product-select');
+      sel.innerHTML = '';
+      products.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = `${p.name} — ${formatRp(p.price)}`;
+        sel.appendChild(opt);
+      });
+    }
+    updateProductSelect();
+
+    function loadProductsList(){
+      const products = JSON.parse(localStorage.getItem('products'));
+      const list = el('product-list');
+      list.innerHTML = '';
+      if (products.length === 0) {
+        list.innerHTML = '<p class="text-gray-500">Belum ada produk</p>';
+        return;
+      }
+      products.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between p-3 border rounded';
+        div.innerHTML = `
+          <div>
+            <div class="font-semibold">${p.name}</div>
+            <div class="text-sm text-gray-600">${formatRp(p.price)} ${p.discountPercent ? '| Diskon: ' + p.discountPercent + '%' : ''}</div>
+          </div>
+          <div class="flex gap-2">
+            <button class="px-3 py-1 bg-yellow-400 text-white rounded" onclick="editProduct(${p.id})">Edit</button>
+            <button class="px-3 py-1 bg-red-500 text-white rounded" onclick="deleteProduct(${p.id})">Hapus</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    function addProduct(){
+      const name = el('new-product-name').value.trim();
+      const price = parseInt(el('new-product-price').value);
+      const discountPercent = parseInt(el('new-product-discount').value) || 0;
+      if (!name || !price) { alert('Nama & harga wajib diisi'); return; }
+      const products = JSON.parse(localStorage.getItem('products'));
+      const newProduct = { id: Date.now(), name, price, discountPercent };
+      products.push(newProduct);
+      localStorage.setItem('products', JSON.stringify(products));
+      el('new-product-name').value = '';
+      el('new-product-price').value = '';
+      el('new-product-discount').value = '0';
+      updateProductSelect();
+      loadProductsList();
+      alert('Produk ditambahkan');
+    }
+
+    function deleteProduct(id){
+      if (!confirm('Hapus produk ini?')) return;
+      let products = JSON.parse(localStorage.getItem('products'));
+      products = products.filter(p => p.id !== id);
+      localStorage.setItem('products', JSON.stringify(products));
+      updateProductSelect();
+      loadProductsList();
+    }
+
+    function editProduct(id){
+      const products = JSON.parse(localStorage.getItem('products'));
+      const p = products.find(x => x.id === id);
+      if (!p) return;
+      const newName = prompt('Nama produk', p.name);
+      if (newName === null) return;
+      const newPrice = prompt('Harga (Rp)', p.price);
+      if (newPrice === null) return;
+      p.name = newName;
+      p.price = parseInt(newPrice) || p.price;
+      localStorage.setItem('products', JSON.stringify(products));
+      updateProductSelect();
+      loadProductsList();
+    }
+
+    // ---------- Cart & Orders ----------
+    function addToCart(){
+      const prodId = parseInt(el('product-select').value);
+      const qty = parseInt(el('product-qty').value) || 1;
+      const discount = parseInt(el('product-discount').value) || 0;
+      const products = JSON.parse(localStorage.getItem('products'));
+      const p = products.find(x => x.id === prodId);
+      if (!p) { alert('Produk tidak ditemukan'); return; }
+      currentCart.push({ productId: p.id, name: p.name, price: p.price, qty, discount });
+      renderCart();
+    }
+
+    function renderCart(){
+      const node = el('cart-items');
+      node.innerHTML = '';
+      if (currentCart.length === 0) {
+        node.innerHTML = '<p class="text-gray-500">Keranjang kosong</p>';
+        el('totals').textContent = '';
+        return;
+      }
+      let subtotal = 0;
+      currentCart.forEach((it, idx) => {
+        const itemTotal = (it.price * it.qty) - (it.discount * it.qty);
+        subtotal += itemTotal;
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between p-2 border rounded';
+        div.innerHTML = `
+          <div>
+            <div class="font-medium">${it.name} <span class="text-sm text-gray-600">(${it.qty} x ${formatRp(it.price)})</span></div>
+            ${it.discount ? `<div class="text-sm text-green-600">Diskon: ${formatRp(it.discount)} per item</div>` : ''}
+          </div>
+          <div class="text-right">
+            <div class="font-semibold">${formatRp(itemTotal)}</div>
+            <div class="flex gap-2 mt-2 justify-end">
+              <button class="text-sm text-red-500" onclick="removeFromCart(${idx})">Hapus</button>
+            </div>
+          </div>
+        `;
+        node.appendChild(div);
+      });
+      el('totals').textContent = 'Total: ' + formatRp(subtotal);
+    }
+
+    function removeFromCart(idx){
+      currentCart.splice(idx,1);
+      renderCart();
+    }
+
+    function clearCart(){
+      currentCart = [];
+      renderCart();
+    }
+
+    function placeOrder(){
+      const name = el('customer-name').value.trim();
+      const address = el('customer-address').value.trim();
+      const phone = el('customer-phone').value.trim();
+      if (!name) { alert('Nama customer wajib diisi'); return; }
+      if (currentCart.length === 0) { alert('Keranjang kosong'); return; }
+      const orders = JSON.parse(localStorage.getItem('orders'));
+      const totalText = el('totals').textContent.replace('Total: ','').replace('Rp ','').replace(/\./g,'').replace(/,/g,'');
+      const total = parseInt(totalText) || currentCart.reduce((s,it)=> s + ((it.price*it.qty)-(it.discount*it.qty)),0);
+      const newOrder = {
+        id: Date.now(),
+        customer: name,
+        address,
+        phone,
+        items: currentCart.map(x=> ({...x})),
+        total,
+        status: 'pending',
+        date: new Date().toISOString()
+      };
+      orders.push(newOrder);
+      localStorage.setItem('orders', JSON.stringify(orders));
+      currentCart = [];
+      renderCart();
+      el('customer-name').value = '';
+      el('customer-address').value = '';
+      el('customer-phone').value = '';
+      el('product-qty').value = 1;
+      el('product-discount').value = 0;
+      alert('Order berhasil dibuat!');
+    }
+
+    // ---------- Order History (User) ----------
+    function loadOrderHistory(){
+      const orders = JSON.parse(localStorage.getItem('orders'));
+      // For demo user, show all orders where customer name contains user name or show all (simple)
+      const list = el('order-history-list');
+      list.innerHTML = '';
+      const userOrders = orders.filter(o => currentRole === 'admin' ? true : (o.customer.toLowerCase().includes(currentUser.name.toLowerCase()) || currentUser.email === 'user@example.com'));
+      if (userOrders.length === 0) {
+        list.innerHTML = '<p class="text-gray-500">Belum ada riwayat pesanan</p>';
+        return;
+      }
+      userOrders.slice().reverse().forEach(order => {
+        const div = document.createElement('div');
+        div.className = 'p-3 border rounded';
+        div.innerHTML = `
+          <div class="flex justify-between items-start">
+            <div>
+              <div class="font-semibold">Order #${order.id}</div>
+              <div class="text-sm text-gray-600">${new Date(order.date).toLocaleString()}</div>
+            </div>
+            <div class="text-right text-sm">
+              <div class="font-semibold">${formatRp(order.total)}</div>
+              <div class="capitalize">${order.status}</div>
+            </div>
+          </div>
+          <div class="mt-2 text-sm">
+            ${order.items.map(it => `<div>${it.qty} x ${it.name} (${formatRp(it.price)}) ${it.discount ? ' | Diskon: ' + formatRp(it.discount) : ''}</div>`).join('')}
+            <div class="mt-2 text-xs text-gray-600">Alamat: ${order.address || '-' } • Telp: ${order.phone || '-'}</div>
+          </div>
+          <div class="mt-2 flex gap-2">
+            <button class="px-3 py-1 bg-purple-600 text-white rounded" onclick="previewInvoice(${order.id})">Lihat Invoice</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    // ---------- Admin: Pending Orders ----------
+    function loadPendingOrders(){
+      const orders = JSON.parse(localStorage.getItem('orders'));
+      const list = el('pending-orders-list');
+      list.innerHTML = '';
+      const pending = orders.filter(o => o.status === 'pending');
+      if (pending.length === 0) {
+        list.innerHTML = '<p class="text-gray-500">Tidak ada order pending</p>';
+        return;
+      }
+      pending.slice().reverse().forEach(order => {
+        const div = document.createElement('div');
+        div.className = 'p-3 border rounded';
+        div.innerHTML = `
+          <div class="flex justify-between">
+            <div>
+              <div class="font-semibold">Order #${order.id}</div>
+              <div class="text-sm text-gray-600">${new Date(order.date).toLocaleString()}</div>
+            </div>
+            <div class="text-right">
+              <div class="font-semibold">${formatRp(order.total)}</div>
+            </div>
+          </div>
+          <div class="mt-2 text-sm">
+            <div>Outlet: ${order.customer}</div>
+            <div>Alamat: ${order.address || '-'}</div>
+            <div>Telp: ${order.phone || '-'}</div>
+            ${order.items.map(it => `<div>${it.qty} x ${it.name} (${formatRp(it.price)}) ${it.discount ? ' | Diskon: ' + formatRp(it.discount) : ''}</div>`).join('')}
+          </div>
+          <div class="mt-3 flex gap-2">
+            <button class="px-3 py-1 bg-green-600 text-white rounded" onclick="changeOrderStatus(${order.id}, 'approved')">Approve</button>
+            <button class="px-3 py-1 bg-red-500 text-white rounded" onclick="changeOrderStatus(${order.id}, 'rejected')">Reject</button>
+            <button class="px-3 py-1 bg-yellow-500 text-white rounded" onclick="changeOrderStatus(${order.id}, 'delivering')">Dalam Pengiriman</button>
+            <button class="px-3 py-1 bg-gray-200 rounded" onclick="previewInvoice(${order.id})">Invoice</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    function changeOrderStatus(orderId, status){
+      const orders = JSON.parse(localStorage.getItem('orders'));
+      const idx = orders.findIndex(o => o.id === orderId);
+      if (idx === -1) return;
+      orders[idx].status = status;
+      localStorage.setItem('orders', JSON.stringify(orders));
+      loadPendingOrders();
+      loadOrderHistory();
+    }
+
+    // ---------- Invoice Generation ----------
+    function generateInvoiceById(){
+      const id = parseInt(el('invoice-order-id').value);
+      if (!id) { alert('Masukkan Order ID'); return; }
+      previewInvoice(id);
+    }
+
+    function previewInvoice(orderId){
+      const orders = JSON.parse(localStorage.getItem('orders'));
+      const order = orders.find(o => o.id === orderId);
+      if (!order) { alert('Order tidak ditemukan'); return; }
+      const html = buildInvoiceHtml(order);
+      el('invoice-preview-content').innerHTML = html;
+      // show modal
+      document.getElementById('invoice-modal').classList.remove('hidden');
+      document.getElementById('invoice-modal').classList.add('flex');
+    }
+
+    function closeInvoiceModal(){
+      document.getElementById('invoice-modal').classList.add('hidden');
+      document.getElementById('invoice-modal').classList.remove('flex');
+    }
+
+    function buildInvoiceHtml(order){
+      const rows = order.items.map(it => {
+        const lineTotal = (it.price * it.qty) - (it.discount * it.qty);
+        return `<tr>
+          <td>${it.name}</td>
+          <td class="text-right">${it.qty}</td>
+          <td class="text-right">${formatRp(it.price)}</td>
+          <td class="text-right">${formatRp(it.discount)}</td>
+          <td class="text-right">${formatRp(lineTotal)}</td>
+        </tr>`;
+      }).join('');
+      return `
+        <div>
+          <div class="flex justify-between items-start">
+            <div>
+              <h2 class="text-xl font-bold">Invoice</h2>
+              <div class="text-sm text-gray-600">Order #${order.id}</div>
+            </div>
+            <div class="text-right">
+              <div class="font-semibold">${formatRp(order.total)}</div>
+              <div class="text-xs text-gray-600">${new Date(order.date).toLocaleString()}</div>
+            </div>
+          </div>
+          <div class="mt-4">
+            <div><strong>Customer:</strong> ${order.customer}</div>
+            <div><strong>Alamat:</strong> ${order.address || '-'}</div>
+            <div><strong>Telp:</strong> ${order.phone || '-'}</div>
+          </div>
+          <table class="w-full mt-4 text-sm">
+            <thead>
+              <tr class="text-left">
+                <th>Produk</th><th class="text-right">Qty</th><th class="text-right">Harga</th><th class="text-right">Diskon</th><th class="text-right">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows}
+            </tbody>
+          </table>
+          <div class="mt-4 text-right">
+            <div class="font-semibold">Total: ${formatRp(order.total)}</div>
+            <div class="text-xs text-gray-600">Status: ${order.status}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function downloadInvoicePDF(){
+      // get invoice HTML from preview content if present, otherwise use order id input
+      const previewEl = el('invoice-preview-content');
+      let html = previewEl.innerHTML.trim();
+      if (!html) {
+        const id = parseInt(el('invoice-order-id').value);
+        if (!id) { alert('Tidak ada invoice dipilih'); return; }
+        const orders = JSON.parse(localStorage.getItem('orders'));
+        const order = orders.find(o => o.id === id);
+        if (!order) { alert('Order tidak ditemukan'); return; }
+        html = buildInvoiceHtml(order);
+      }
+      // use jsPDF to create PDF from HTML
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+      // Simple text-based rendering: convert important fields
+      // For a nicer PDF with styles, a more advanced html2pdf library is recommended.
+      // Here we'll render plain text for reliability.
+      const temp = document.createElement('div');
+      temp.innerHTML = html;
+      // extract text content and format
+      const lines = [];
+      temp.querySelectorAll('div, h2, table, tr, td, th').forEach(node => {
+        const txt = node.textContent.trim();
+        if (txt) lines.push(txt);
+      });
+      let y = 40;
+      doc.setFontSize(12);
+      lines.forEach((line, idx) => {
+        const split = doc.splitTextToSize(line, 540);
+        doc.text(split, 40, y);
+        y += (split.length * 14);
+        if (y > 780) { doc.addPage(); y = 40; }
+      });
+      doc.save('invoice.pdf');
+    }
+
+    function printInvoice(){
+      // open print window with invoice HTML
+      const previewEl = el('invoice-preview-content');
+      let html = previewEl.innerHTML.trim();
+      if (!html) {
+        const id = parseInt(el('invoice-order-id').value);
+        if (!id) { alert('Pilih order atau generate invoice terlebih dahulu'); return; }
+        const orders = JSON.parse(localStorage.getItem('orders'));
+        const order = orders.find(o => o.id === id);
+        if (!order) { alert('Order tidak ditemukan'); return; }
+        html = buildInvoiceHtml(order);
+      }
+      const w = window.open('', '_blank');
+      w.document.write('<html><head><title>Invoice</title><link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet"></head><body>');
+      w.document.write(html);
+      w.document.write('</body></html>');
+      w.document.close();
+      w.print();
+    }
+
+    // ---------- Invoice from Cart (User) ----------
+    function generateInvoiceFromCart(){
+      if (currentCart.length === 0) { alert('Keranjang kosong'); return; }
+      const tempOrder = {
+        id: 'TMP-' + Date.now(),
+        customer: el('customer-name').value || 'Customer',
+        address: el('customer-address').value || '-',
+        phone: el('customer-phone').value || '-',
+        items: currentCart.map(x=>({...x})),
+        total: currentCart.reduce((s,it)=> s + ((it.price*it.qty)-(it.discount*it.qty)),0),
+        status: 'draft',
+        date: new Date().toISOString()
+      };
+      const html = buildInvoiceHtml(tempOrder);
+      el('invoice-preview-content').innerHTML = html;
+      document.getElementById('invoice-modal').classList.remove('hidden');
+      document.getElementById('invoice-modal').classList.add('flex');
+    }
+
+    // ---------- Admin utilities ----------
+    function loadAdminData(){
+      updateProductSelect();
+      loadProductsList();
+      loadPendingOrders();
+      el('invoice-output').classList.add('hidden-section');
+    }
+
+    function loadUserData(){
+      updateProductSelect();
+      loadOrderHistory();
+      renderCart();
+    }
+
+    function showUserSection(id){
+      ['new-order','order-history'].forEach(s => el(s).classList.add('hidden-section'));
+      el(id).classList.remove('hidden-section');
+      if (id === 'order-history') loadOrderHistory();
+    }
+
+    function showAdminSection(id){
+      ['pending-orders','product-management','invoice-admin'].forEach(s => el(s).classList.add('hidden-section'));
+      el(id).classList.remove('hidden-section');
+      if (id === 'pending-orders') loadPendingOrders();
+      if (id === 'product-management') loadProductsList();
+    }
+
+    // ---------- Reset data ----------
+    function resetData(){
+      if (!confirm('Reset semua orders & products? (akun tidak akan dihapus)')) return;
+      localStorage.setItem('orders', JSON.stringify([]));
+      localStorage.setItem('products', JSON.stringify([]));
+      ensureDefaults();
+      updateProductSelect();
+      loadProductsList();
+      loadPendingOrders();
+      alert('Data direset. Produk dan orders dikosongkan (akun tetap ada).');
+    }
+
+    // ---------- Initialization ----------
+    // Pre-fill login placeholders based on selected tab
+    document.getElementById('tab-user').click();
+
+    // close invoice modal on background click
+    document.getElementById('invoice-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'invoice-modal') closeInvoiceModal();
+    });
+
+    // Small UX: allow Enter to submit login
+    el('login-password').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') document.getElementById('btn-login').click();
+    });
+
+  </script>
+</body>
+</html>
